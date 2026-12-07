@@ -19,13 +19,23 @@ function defaultSettings() {
   };
 }
 
+function normalizeObj(val, fallback) {
+  if (typeof val === 'string') {
+    try { val = JSON.parse(val); } catch (_) { return fallback; }
+  }
+  if (typeof val === 'string') {
+    try { val = JSON.parse(val); } catch (_) { return fallback; }
+  }
+  return (val && typeof val === 'object' && !Array.isArray(val)) ? val : fallback;
+}
+
 async function redisGet(key, fallback) {
   const creds = getRedisCreds();
   if (!creds) {
     try {
       if (fs.existsSync(TMP_FILE)) {
         const all = JSON.parse(fs.readFileSync(TMP_FILE, 'utf8'));
-        return all[key] !== undefined ? all[key] : fallback;
+        return all[key] !== undefined ? normalizeObj(all[key], fallback) : fallback;
       }
     } catch (_) {}
     return fallback;
@@ -35,7 +45,9 @@ async function redisGet(key, fallback) {
       headers: { Authorization: `Bearer ${creds.token}` }
     });
     const data = await res.json();
-    if (data && data.result) return JSON.parse(data.result);
+    if (data && data.result !== null && data.result !== undefined) {
+      return normalizeObj(data.result, fallback);
+    }
   } catch (_) {}
   return fallback;
 }
@@ -51,13 +63,13 @@ async function redisSet(key, val) {
     fs.writeFileSync(TMP_FILE, JSON.stringify(all));
     return true;
   }
-  const res = await fetch(`${creds.url}/set/${encodeURIComponent(key)}`, {
+  const res = await fetch(creds.url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${creds.token}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify(JSON.stringify(val))
+    body: JSON.stringify(['SET', key, JSON.stringify(val)])
   });
   return res.ok;
 }
@@ -71,4 +83,3 @@ module.exports = {
   getDevices: () => redisGet('nexo:devices', {}),
   saveDevices: (d) => redisSet('nexo:devices', d)
 };
-
